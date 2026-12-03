@@ -1248,7 +1248,14 @@ async function transcribeWithAssemblyAi(audioPath) {
       if (!pollRes.ok) continue;
       const pollJson = await pollRes.json();
       if (pollJson.status === "completed") {
-        return Array.isArray(pollJson.words) ? pollJson.words : [];
+        // Correct names the transcriber mishears (Neville, Goddard, SATS) before captions are burned in (3 Dec 2026).
+        const FIX = [[/^nev[ei]ll?e?('s)?$/i, "Neville$1"], [/^god+ar[dt]('s)?$/i, "Goddard$1"], [/^sats$/i, "SATS"]];
+        return (Array.isArray(pollJson.words) ? pollJson.words : []).map((w) => {
+          const m = String(w.text).match(/^([^A-Za-z']*)([A-Za-z']+)([^A-Za-z']*)$/);
+          if (!m) return w;
+          for (const [re, to] of FIX) if (re.test(m[2])) return { ...w, text: m[1] + m[2].replace(re, to) + m[3] };
+          return w;
+        });
       }
       if (pollJson.status === "error") {
         throw new Error(`AssemblyAI transcript error: ${pollJson.error}`);
